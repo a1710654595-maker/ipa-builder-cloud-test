@@ -1,0 +1,30 @@
+name: IPA Builder macOS verification
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/verify.yml'
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: xcode-27
+    timeout-minutes: 25
+    steps:
+      - name: Verify Apple toolchain
+        run: |
+          sw_vers
+          xcodebuild -version
+          xcodebuild -showsdks
+      - name: Fetch pinned public upstream source
+        run: |
+          git clone --depth 1 --branch v1.1.0 https://github.com/codertj93/IPA-Builder.git upstream
+          test "$(git -C upstream rev-parse HEAD)" = "bf12387f24bfe1ff7a9100f3a0f8476785bbb1e5"
+      - name: Verify Xcode project
+        run: xcodebuild -list -project upstream/IPABuilder/IPABuilder.xcodeproj
+      - name: Run upstream audits and unit tests
+        run: bash upstream/.agents/skills/ipa-builder-dev/scripts/run_tests.sh
+      - name: Build unsigned macOS app
+        run: |
+          xcodebuild build -project upstream/IPABuilder/IPABuilder.xcodeproj -scheme IPABuilder -configuration Release -destination 'platform=macOS' -derivedDataPath "${RUNNER_TEMP}/ipa-builder-build" CODE_SIGNING_ALLOWED=NO
+          test -d "${RUNNER_TEMP}/ipa-builder-build/Build/Products/Release/IPABuilder.app"
